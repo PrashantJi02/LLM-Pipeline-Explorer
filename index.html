@@ -1,0 +1,858 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>LLM Pipeline Explorer</title>
+    <style>
+      button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2rem; }
+      label:has(> input[type="checkbox"]) { min-height: 2.25rem; display: inline-flex; align-items: center; gap: .45rem; cursor: pointer; }
+
+      :root {
+        --bg: #f4f5f3;
+        --card: #ffffff;
+        --ink: #1c2120;
+        --muted: #5b6663;
+        --line: #d9ddd9;
+        --accent: #0f766e;
+        --accent-ink: #ffffff;
+        --chip: #eef4f2;
+        --chip-line: #c9d8d3;
+        --unk: #b45309;
+        --unk-chip: #fdf3e3;
+        --unk-line: #ecd3a8;
+        --code-bg: #f0f1ee;
+        --plot-bg: #fbfcfb;
+        --grid: #dde3df;
+        --axis: #9aa8a2;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #141716;
+          --card: #1d2120;
+          --ink: #e8ecea;
+          --muted: #9aa8a2;
+          --line: #333a37;
+          --accent: #2dd4bf;
+          --accent-ink: #0b1512;
+          --chip: #22302c;
+          --chip-line: #35504a;
+          --unk: #f0b35e;
+          --unk-chip: #38301f;
+          --unk-line: #6b5836;
+          --code-bg: #262b29;
+          --plot-bg: #191d1c;
+          --grid: #2c332f;
+          --axis: #5f6d67;
+        }
+      }
+
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "Avenir Next", "Segoe UI", system-ui, -apple-system, sans-serif;
+        line-height: 1.5;
+      }
+      .wrap { max-width: 880px; margin: 0 auto; padding: 2rem 1rem 3rem; }
+      h1 { font-size: 1.9rem; margin: 0 0 .35rem; letter-spacing: -.01em; }
+      .lede { color: var(--muted); margin: 0 0 1.75rem; max-width: 60ch; }
+      h2 { font-size: 1.25rem; margin: 0 0 .5rem; }
+      h2 .step { color: var(--accent); }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 1.4rem 1.4rem 1.5rem;
+        margin-bottom: 1.5rem;
+      }
+      .expl { color: var(--muted); font-size: .95rem; margin: 0 0 1.1rem; }
+      label.field-label { display: block; font-weight: 600; font-size: .95rem; margin: 1rem 0 .4rem; }
+      label.field-label:first-of-type { margin-top: 0; }
+      textarea, input[type="text"] {
+        width: 100%;
+        font: inherit;
+        font-size: .95rem;
+        color: var(--ink);
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: .6rem .7rem;
+        resize: vertical;
+      }
+      textarea:focus, input[type="text"]:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+      button {
+        font: inherit;
+        font-weight: 600;
+        font-size: .95rem;
+        background: var(--accent);
+        color: var(--accent-ink);
+        border: 0;
+        border-radius: 8px;
+        padding: .5rem 1.1rem;
+        margin-top: .8rem;
+        cursor: pointer;
+      }
+      button.secondary {
+        background: transparent;
+        color: var(--ink);
+        border: 1px solid var(--line);
+      }
+      button:active { transform: translateY(1px); }
+      .out { margin-top: 1.1rem; }
+      .out:empty { display: none; }
+      .stat { font-size: .9rem; color: var(--muted); margin: 0 0 .6rem; }
+      .stat strong { color: var(--ink); }
+      .chips { display: flex; flex-wrap: wrap; gap: .45rem; }
+      .tok {
+        display: inline-flex; flex-direction: column; align-items: center;
+        background: var(--chip); border: 1px solid var(--chip-line);
+        border-radius: 7px; padding: .3rem .55rem; min-width: 2.4rem;
+      }
+      .tok .t { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .9rem; }
+      .tok .i { font-size: .68rem; color: var(--muted); }
+      .tok.unk { background: var(--unk-chip); border-color: var(--unk-line); }
+      .tok.unk .t { color: var(--unk); }
+      .ids {
+        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        font-size: .88rem; background: var(--code-bg); border-radius: 7px;
+        padding: .55rem .7rem; margin-top: .7rem; word-break: break-all;
+      }
+      .vocab-list {
+        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        font-size: .82rem; background: var(--code-bg); border-radius: 7px;
+        padding: .6rem .75rem; margin-top: .6rem; max-height: 9.5rem; overflow: auto;
+        white-space: pre-wrap; word-break: break-word;
+      }
+      .msg { font-size: .92rem; color: var(--unk); margin-top: .8rem; }
+      .msg:empty { display: none; }
+
+      .plot-box {
+        margin-top: 1rem;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--plot-bg);
+        overflow: hidden;
+        position: relative;
+      }
+      .plot-hud {
+        position: absolute; top: .55rem; left: .65rem; right: .65rem;
+        display: flex; justify-content: space-between; gap: .5rem;
+        pointer-events: none; font-size: .78rem; z-index: 2;
+      }
+      .hud-axes { display: flex; gap: .35rem; flex-wrap: wrap; }
+      .axis-key { display: inline-flex; align-items: center; gap: .3rem; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: .28rem .55rem; font-size: .75rem; font-weight: 700; }
+      .axis-key i { width: .55rem; height: .55rem; border-radius: 50%; display: inline-block; }
+      canvas#plot { display: block; width: 100%; height: 440px; touch-action: none; cursor: grab; }
+      canvas#plot:active { cursor: grabbing; }
+      .plot-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1.2rem; margin-top: .7rem; font-size: .92rem; }
+      .plot-controls button { margin-top: 0; }
+      .hint { color: var(--muted); font-size: .85rem; }
+      .detail {
+        margin-top: .9rem; border: 1px solid var(--line); border-radius: 8px;
+        padding: .7rem .9rem; font-size: .93rem;
+      }
+      .detail:empty { display: none; }
+      .detail .vec {
+        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        font-size: .8rem; color: var(--muted); word-break: break-all; margin-top: .3rem;
+      }
+      .legend { list-style: none; margin: .9rem 0 0; padding: 0; display: grid; gap: .3rem; font-size: .92rem; }
+      .legend li { display: flex; gap: .55rem; align-items: center; }
+      .dot { flex: none; width: .8rem; height: .8rem; border-radius: 50%; display: inline-block; }
+      .legend button {
+        background: none; border: 0; color: var(--ink); font: inherit; font-size: .92rem;
+        padding: .2rem .3rem; margin: 0; text-align: left; cursor: pointer; border-radius: 5px;
+        min-height: 2.25rem;
+      }
+      .legend button:hover { background: var(--code-bg); }
+      .pairs-wrap { margin-top: 1.4rem; }
+      .pairs-wrap h3 { font-size: 1.05rem; margin: 0 0 .35rem; }
+      .pairs-note { color: var(--muted); font-size: .88rem; margin: 0 0 .7rem; }
+      table.pairs { width: 100%; border-collapse: collapse; font-size: .92rem; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+      table.pairs th, table.pairs td { text-align: left; padding: .55rem .7rem; vertical-align: top; }
+      table.pairs thead th { background: var(--code-bg); font-size: .82rem; letter-spacing: .02em; border-bottom: 1px solid var(--line); }
+      table.pairs tbody tr { border-top: 1px solid var(--line); cursor: pointer; }
+      table.pairs tbody tr:first-child { border-top: 0; }
+      table.pairs tbody tr:hover { background: var(--chip); }
+      table.pairs td.sim, table.pairs th.sim { text-align: right; white-space: nowrap; width: 8.5rem; }
+      table.pairs td.sim .val { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-weight: 700; }
+      .sim-bar { height: 5px; border-radius: 999px; background: var(--line); margin-top: .35rem; overflow: hidden; }
+      .sim-bar i { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+      @media (max-width: 560px) {
+        table.pairs thead { display: none; }
+        table.pairs, table.pairs tbody, table.pairs tr, table.pairs td { display: block; width: 100%; }
+        table.pairs tbody tr { padding: .55rem .2rem; }
+        table.pairs td { padding: .18rem .7rem; border: 0; }
+        table.pairs td::before { content: attr(data-label); display: block; font-size: .72rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+        table.pairs td.sim, table.pairs th.sim { text-align: left; width: auto; }
+      }
+      .sim-target { display: flex; gap: .55rem; align-items: center; font-size: .98rem; margin: 0 0 .7rem; }
+      .sim-target .dot { width: .9rem; height: .9rem; }
+      footer { color: var(--muted); font-size: .88rem; max-width: 65ch; }
+      footer code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .82rem; }
+      @media (max-width: 560px) {
+        .card { padding: 1.1rem 1rem 1.2rem; }
+        canvas#plot { height: 360px; }
+        h1 { font-size: 1.55rem; }
+        .plot-hud { position: static; padding: .5rem .5rem 0; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>LLM Pipeline Explorer</h1>
+      <p class="lede">How text becomes tokens, and then becomes points in 3D space. Everything below runs in plain JavaScript in your browser — no model, no API key, just the mechanics.</p>
+
+      <!-- ============ 1. TOKENIZER ============ -->
+      <section class="card" aria-labelledby="tok-h">
+        <h2 id="tok-h"><span class="step">1.</span> Tokenizer</h2>
+        <p class="expl">A tokenizer first learns a <strong>vocabulary</strong> from some text: every distinct word and punctuation mark gets an ID number. After that, any sentence can be rewritten as a list of those IDs — which is all a language model ever sees.</p>
+
+        <label class="field-label" for="trainText">Sentences to learn words from</label>
+        <textarea id="trainText" rows="6">The cat sat on the mat.
+The dog sat on the rug.
+The cat saw the dog!
+A dog and a cat can be friends.
+Do you like the cat?
+I don't like the rain, but I like the sun.</textarea>
+        <button id="buildVocabBtn" type="button">Build vocabulary</button>
+        <div class="out" id="vocabOut"></div>
+
+        <label class="field-label" for="encodeText">Encode a sentence</label>
+        <textarea id="encodeText" rows="2">The dogs liked the sunny zebra.</textarea>
+        <button id="tokenizeBtn" type="button">Tokenize</button>
+        <div class="msg" id="tokenizeMsg"></div>
+        <div class="out" id="encodeOut"></div>
+      </section>
+
+      <!-- ============ 2. EMBEDDINGS ============ -->
+      <section class="card" aria-labelledby="emb-h">
+        <h2 id="emb-h"><span class="step">2.</span> Embeddings in 3D</h2>
+        <p class="expl">An embedding turns each token into a list of numbers (a vector). A sentence gets a vector too — here, the average of its word vectors. The real vectors have 32 numbers; the plot squeezes them to <strong>3 numbers — PC1, PC2, PC3</strong> — so they fit on a graph. The only numbers on the graph are the scales on the three axes, from <strong>−1.4 to +1.4</strong>. The dots themselves are plain — click one to see its exact numbers. Drag to rotate, scroll to zoom.</p>
+
+        <label class="field-label" for="embedText">Sentences (one per line)</label>
+        <textarea id="embedText" rows="8">The cat sat on the mat.
+A kitten rested on the rug.
+The bat sat on the mat.
+I love programming in Python.
+Coding in Python is my passion.
+Pythons are large snakes.
+The stock market crashed today.
+Share prices fell sharply.</textarea>
+        <button id="embedBtn" type="button">Embed and plot</button>
+        <div class="msg" id="embedMsg"></div>
+
+        <div class="plot-box">
+          <div class="plot-hud" aria-hidden="true">
+            <div class="hud-axes">
+              <span class="axis-key"><i style="background:#dc2626"></i> PC1 · X</span>
+              <span class="axis-key"><i style="background:#059669"></i> PC2 · Y</span>
+              <span class="axis-key"><i style="background:#2563eb"></i> PC3 · Z</span>
+            </div>
+          </div>
+          <canvas id="plot" aria-label="Interactive 3D scatter plot of sentence embeddings. The three axes carry number scales; the dots are plain. Drag to rotate."></canvas>
+        </div>
+        <div class="plot-controls">
+          <label><input type="checkbox" id="spinToggle" checked /> Auto-rotate</label>
+          <label><input type="checkbox" id="labelToggle" checked /> Show labels</label>
+          <button class="secondary" id="resetViewBtn" type="button">Reset view</button>
+          <span class="hint">Drag to rotate · scroll to zoom · click a dot to see its numbers and its closest match</span>
+        </div>
+        <div class="detail" id="pointDetail"></div>
+
+        <ul class="legend" id="legend"></ul>
+
+        <div class="pairs-wrap" id="pairsWrap">
+          <h3>Closest pairs</h3>
+          <p class="pairs-note">Every pair of sentences, ranked by cosine similarity in the full 32-number space — the pairs at the top point in the most similar direction, so their dots sit closest together on the graph. Click a row to pick out the first sentence.</p>
+          <div id="pairsOut"></div>
+        </div>
+
+        <label class="field-label" for="tryOwnText">Try your own words</label>
+        <input type="text" id="tryOwnText" placeholder="Type your own sentence — e.g. The dog chased the cat." />
+        <button id="tryOwnBtn" type="button">Add to graph</button>
+        <div class="msg" id="tryOwnMsg"></div>
+        <p class="hint" style="margin-top:.6rem">Your sentence gets its own plain dot on the graph, picked out for you — watch where it lands next to the others, and which sentence it ends up closest to.</p>
+      </section>
+
+      <!-- ============ 3. SENTENCE SIMILARITY ============ -->
+      <section class="card" aria-labelledby="sim-h">
+        <h2 id="sim-h"><span class="step">3.</span> Sentence similarity</h2>
+        <p class="expl">One point on the graph — it starts with the <strong style="color:#c2410c">orange point</strong>. The table below lists every other sentence next to it, closest first. The score says how alike the two sentences are: <strong>1.0</strong> = same direction, very alike · <strong>0</strong> = nothing in common. Click any dot on the graph and this table follows it.</p>
+        <div id="simOut"></div>
+      </section>
+
+      <footer>
+        <p><strong>What to try:</strong> in step 1, tokenize a sentence full of words the vocabulary never saw — they all collapse to <code>&lt;UNK&gt;</code>, which is why real tokenizers split words into sub-word pieces. In step 2, use the “Try your own words” box to add a sentence of your own and watch where its dot lands. And notice “Pythons are large snakes” sits far from the two Python-programming sentences even though they share a word: averaging word vectors is a toy, and a real model uses context to tell the two meanings of “python” apart.</p>
+      </footer>
+    </div>
+
+    <script>
+      "use strict";
+
+      /* ---------- shared helpers ---------- */
+
+      // Split text into word / number / punctuation tokens.
+      function splitTokens(text) {
+        return text.toLowerCase().match(/[a-z0-9]+(?:'[a-z]+)?|[^\s\w]/g) || [];
+      }
+
+      // Deterministic string hash -> mulberry32 pseudo-random stream in [0,1).
+      // The extra integer mixing matters: without it, nearby seeds produce
+      // correlated vectors and every sentence looks similar to every other.
+      function hashRand(seedStr) {
+        var h = 2166136261;
+        for (var i = 0; i < seedStr.length; i++) {
+          h ^= seedStr.charCodeAt(i);
+          h = Math.imul(h, 16777619);
+        }
+        h = Math.imul(h ^ (h >>> 15), 2246822507);
+        h = Math.imul(h ^ (h >>> 13), 3266489909);
+        h ^= h >>> 16;
+        var state = h >>> 0;
+        return function () {
+          state = (state + 0x6D2B79F5) >>> 0;
+          var t = state;
+          t = Math.imul(t ^ (t >>> 15), t | 1);
+          t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      function esc(s) {
+        return s.replace(/[&<>"']/g, function (c) {
+          return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+        });
+      }
+
+      /* ---------- 1. Tokenizer ---------- */
+
+      var vocab = null; // Map token -> id
+
+      function buildVocab() {
+        var text = document.getElementById("trainText").value;
+        var tokens = splitTokens(text);
+        vocab = new Map();
+        vocab.set("<PAD>", 0);
+        vocab.set("<UNK>", 1);
+        tokens.forEach(function (t) {
+          if (!vocab.has(t)) vocab.set(t, vocab.size);
+        });
+        var entries = [];
+        vocab.forEach(function (id, tok) { entries.push(id + "  " + tok); });
+        document.getElementById("vocabOut").innerHTML =
+          '<p class="stat">Vocabulary built: <strong>' + vocab.size + ' tokens</strong> ' +
+          '(including the special <strong>&lt;PAD&gt;</strong> and <strong>&lt;UNK&gt;</strong>). ' +
+          tokens.length + ' tokens were read from the training text.</p>' +
+          '<div class="vocab-list">' + esc(entries.join("\n")) + "</div>";
+        document.getElementById("tokenizeMsg").textContent = "";
+      }
+
+      function tokenize() {
+        var msg = document.getElementById("tokenizeMsg");
+        if (!vocab) { buildVocab(); }
+        var text = document.getElementById("encodeText").value.trim();
+        if (!text) { msg.textContent = "Type a sentence to encode first."; return; }
+        msg.textContent = "";
+        var tokens = splitTokens(text);
+        var ids = [], unkCount = 0, chips = "";
+        tokens.forEach(function (t) {
+          var known = vocab.has(t);
+          var id = known ? vocab.get(t) : vocab.get("<UNK>");
+          if (!known) unkCount++;
+          ids.push(id);
+          chips += '<span class="tok' + (known ? "" : " unk") + '"><span class="t">' +
+            esc(known ? t : "<UNK>") + '</span><span class="i">id ' + id + "</span></span>";
+        });
+        document.getElementById("encodeOut").innerHTML =
+          '<p class="stat"><strong>' + tokens.length + " tokens</strong>" +
+          (unkCount ? ' — ' + unkCount + " of them were not in the vocabulary, so they became &lt;UNK&gt; (id 1) and their meaning is lost." : " — every token was in the vocabulary.") +
+          "</p>" +
+          '<div class="chips">' + chips + "</div>" +
+          '<div class="ids">Token IDs: [' + ids.join(", ") + "]</div>";
+      }
+
+      document.getElementById("buildVocabBtn").addEventListener("click", buildVocab);
+      document.getElementById("tokenizeBtn").addEventListener("click", tokenize);
+
+      /* ---------- 2. Embeddings ---------- */
+
+      var DIM = 32;
+      var wordVecCache = {};
+
+      function wordVector(word) {
+        if (wordVecCache[word]) return wordVecCache[word];
+        var rand = hashRand("w:" + word);
+        var v = [];
+        for (var i = 0; i < DIM; i++) v.push(rand() * 2 - 1);
+        wordVecCache[word] = v;
+        return v;
+      }
+
+      function sentenceVector(sentence) {
+        // Punctuation tokens are left out: every sentence ends with one, so
+        // counting it would make all sentences look a bit alike.
+        var toks = splitTokens(sentence).filter(function (t) { return /[a-z0-9]/.test(t); });
+        var v = new Array(DIM).fill(0);
+        toks.forEach(function (t) {
+          var wv = wordVector(t);
+          for (var i = 0; i < DIM; i++) v[i] += wv[i];
+        });
+        if (toks.length) for (var i = 0; i < DIM; i++) v[i] /= toks.length;
+        return v;
+      }
+
+      function cosine(a, b) {
+        var dot = 0, na = 0, nb = 0;
+        for (var i = 0; i < a.length; i++) { dot += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i]; }
+        return (na && nb) ? dot / (Math.sqrt(na) * Math.sqrt(nb)) : 0;
+      }
+
+      // Top-3 principal components via power iteration with deflation.
+      function pca3(vectors) {
+        var n = vectors.length, d = vectors[0].length;
+        var mean = new Array(d).fill(0);
+        vectors.forEach(function (v) { for (var i = 0; i < d; i++) mean[i] += v[i] / n; });
+        var X = vectors.map(function (v) { return v.map(function (x, i) { return x - mean[i]; }); });
+        // covariance matrix
+        var C = [];
+        for (var i = 0; i < d; i++) { C.push(new Array(d).fill(0)); }
+        X.forEach(function (v) {
+          for (var i = 0; i < d; i++) for (var j = 0; j < d; j++) C[i][j] += v[i] * v[j] / n;
+        });
+        var comps = [];
+        for (var c = 0; c < 3; c++) {
+          var vec = new Array(d).fill(0).map(function (_, i) { return Math.sin(i * 12.9898 + c * 78.233) * 0.5 + 0.5; });
+          for (var iter = 0; iter < 200; iter++) {
+            var next = new Array(d).fill(0);
+            for (var r = 0; r < d; r++) for (var k = 0; k < d; k++) next[r] += C[r][k] * vec[k];
+            var norm = Math.sqrt(next.reduce(function (s, x) { return s + x * x; }, 0)) || 1;
+            vec = next.map(function (x) { return x / norm; });
+          }
+          comps.push(vec);
+          // deflate: C -= lambda * v v^T, lambda = v^T C v
+          var Cv = new Array(d).fill(0);
+          for (var r2 = 0; r2 < d; r2++) for (var k2 = 0; k2 < d; k2++) Cv[r2] += C[r2][k2] * vec[k2];
+          var lambda = 0;
+          for (var q = 0; q < d; q++) lambda += vec[q] * Cv[q];
+          for (var i2 = 0; i2 < d; i2++) for (var j2 = 0; j2 < d; j2++) C[i2][j2] -= lambda * vec[i2] * vec[j2];
+        }
+        return X.map(function (v) {
+          return comps.map(function (comp) {
+            var s = 0;
+            for (var i = 0; i < d; i++) s += v[i] * comp[i];
+            return s;
+          });
+        });
+      }
+
+      // Greedy clustering: a sentence joins a group when its *average* cosine
+      // similarity to the group's members is at least 0.2. Averaging (instead
+      // of comparing to one member) stops one shared word from chaining
+      // unrelated sentences into the same group.
+      function cluster(sentVecs) {
+        var assigned = new Array(sentVecs.length).fill(-1);
+        var groupCount = 0;
+        for (var i = 0; i < sentVecs.length; i++) {
+          if (assigned[i] !== -1) continue;
+          var g = groupCount++;
+          var members = [i];
+          assigned[i] = g;
+          for (var j = i + 1; j < sentVecs.length; j++) {
+            if (assigned[j] !== -1) continue;
+            var sum = 0;
+            members.forEach(function (m) { sum += cosine(sentVecs[j], sentVecs[m]); });
+            if (sum / members.length >= 0.2) {
+              assigned[j] = g;
+              members.push(j);
+            }
+          }
+        }
+        return assigned;
+      }
+
+      var PALETTE = ["#0f766e", "#c2410c", "#1d4ed8", "#a21caf", "#b45309", "#15803d", "#be185d", "#0e7490", "#854d0e", "#6d28d9"];
+
+      var plot = {
+        sentences: [], vecs: [], pts: [], groups: [],
+        rotX: -0.55, rotY: 0.7, zoom: 1, selected: -1
+      };
+
+      function embedAndPlot() {
+        var msg = document.getElementById("embedMsg");
+        var lines = document.getElementById("embedText").value
+          .split("\n").map(function (s) { return s.trim(); }).filter(Boolean);
+        if (lines.length < 3) {
+          msg.textContent = "Give me at least 3 sentences so there is a shape to plot.";
+          return;
+        }
+        msg.textContent = "";
+        plot.sentences = lines;
+        plot.vecs = lines.map(sentenceVector);
+        var coords = pca3(plot.vecs);
+        // normalize each axis to roughly [-1.4, 1.4]
+        var maxAbs = [0, 0, 0];
+        coords.forEach(function (p) { for (var i = 0; i < 3; i++) maxAbs[i] = Math.max(maxAbs[i], Math.abs(p[i])); });
+        plot.pts = coords.map(function (p) {
+          return [0, 1, 2].map(function (i) { return maxAbs[i] ? p[i] / maxAbs[i] * 1.4 : 0; });
+        });
+        plot.groups = cluster(plot.vecs);
+        plot.selected = -1;
+        document.getElementById("pointDetail").innerHTML = "";
+        buildLegend();
+        buildPairs();
+        // Step 3 starts on the orange point in the plot.
+        var start = 0;
+        for (var oi = 0; oi < plot.groups.length; oi++) {
+          if (PALETTE[plot.groups[oi] % PALETTE.length] === "#c2410c") { start = oi; break; }
+        }
+        selectPoint(plot.sentences.length ? start : -1);
+      }
+
+      // Ranked chart of the closest pairs: every unordered pair of sentences,
+      // sorted by cosine similarity (highest first).
+      function buildPairs() {
+        var out = document.getElementById("pairsOut");
+        if (!out) return;
+        if (plot.vecs.length < 2) { out.innerHTML = ""; return; }
+        var pairs = [];
+        for (var i = 0; i < plot.vecs.length; i++) {
+          for (var j = i + 1; j < plot.vecs.length; j++) {
+            pairs.push({ a: i, b: j, sim: cosine(plot.vecs[i], plot.vecs[j]) });
+          }
+        }
+        pairs.sort(function (x, y) { return y.sim - x.sim; });
+        var rows = "";
+        pairs.forEach(function (p) {
+          var pct = Math.max(0, Math.min(100, Math.round(p.sim * 100)));
+          rows += '<tr data-idx="' + p.a + '">' +
+            '<td data-label="Sentence A">' + esc(plot.sentences[p.a]) + "</td>" +
+            '<td data-label="Sentence B">' + esc(plot.sentences[p.b]) + "</td>" +
+            '<td class="sim" data-label="Similarity"><span class="val">' + p.sim.toFixed(2) + '</span>' +
+            '<div class="sim-bar" aria-hidden="true"><i style="width:' + pct + '%"></i></div></td></tr>';
+        });
+        out.innerHTML =
+          '<table class="pairs"><thead><tr>' +
+          "<th>Sentence A</th><th>Sentence B</th>" +
+          '<th class="sim">Similarity</th>' +
+          "</tr></thead><tbody>" + rows + "</tbody></table>";
+        Array.prototype.forEach.call(out.querySelectorAll("tbody tr"), function (tr) {
+          tr.addEventListener("click", function () { selectPoint(parseInt(tr.dataset.idx, 10)); });
+        });
+      }
+
+      // Step 3: for the picked point, list every other sentence ranked by
+      // how similar it is — just two columns, Sentence and Similarity.
+      function buildSimilarity() {
+        var out = document.getElementById("simOut");
+        if (!out) return;
+        var i = plot.selected;
+        if (i < 0 || !plot.vecs.length) {
+          out.innerHTML = '<p class="hint">Click a dot on the graph above to see its closest sentences here.</p>';
+          return;
+        }
+        var rows = [];
+        plot.vecs.forEach(function (v, j) {
+          if (j !== i) rows.push({ j: j, sim: cosine(plot.vecs[i], v) });
+        });
+        rows.sort(function (a, b) { return b.sim - a.sim; });
+        var color = PALETTE[plot.groups[i] % PALETTE.length];
+        var body = "";
+        rows.forEach(function (r) {
+          var pct = Math.max(0, Math.min(100, Math.round(r.sim * 100)));
+          body += '<tr data-idx="' + r.j + '">' +
+            '<td data-label="Sentence">' + esc(plot.sentences[r.j]) + "</td>" +
+            '<td class="sim" data-label="Similarity"><span class="val">' + r.sim.toFixed(2) + '</span>' +
+            '<div class="sim-bar" aria-hidden="true"><i style="width:' + pct + '%"></i></div></td></tr>';
+        });
+        out.innerHTML =
+          '<p class="sim-target"><span class="dot" style="background:' + color + '"></span>' +
+          "<span>Closest sentences to: <strong>" + esc(plot.sentences[i]) + "</strong></span></p>" +
+          '<table class="pairs"><thead><tr><th>Sentence</th><th class="sim">Similarity</th></tr></thead>' +
+          "<tbody>" + body + "</tbody></table>";
+        Array.prototype.forEach.call(out.querySelectorAll("tbody tr"), function (tr) {
+          tr.addEventListener("click", function () { selectPoint(parseInt(tr.dataset.idx, 10)); });
+        });
+      }
+
+      function fmt(n) { return (n >= 0 ? "+" : "") + n.toFixed(2); }
+      function fmtPlain(n) { return n.toFixed(2); }
+
+      function buildLegend() {
+        var html = "";
+        plot.sentences.forEach(function (s, i) {
+          var color = PALETTE[plot.groups[i] % PALETTE.length];
+          html += '<li><span class="dot" style="background:' + color + '"></span>' +
+            '<button type="button" data-idx="' + i + '">' + esc(s) + "</button></li>";
+        });
+        var legend = document.getElementById("legend");
+        legend.innerHTML = html;
+        Array.prototype.forEach.call(legend.querySelectorAll("button"), function (b) {
+          b.addEventListener("click", function () { selectPoint(parseInt(b.dataset.idx, 10)); });
+        });
+      }
+
+      function selectPoint(i) {
+        plot.selected = i;
+        buildSimilarity();
+        if (i < 0) { document.getElementById("pointDetail").innerHTML = ""; return; }
+        var best = -1, bestSim = -2;
+        plot.vecs.forEach(function (v, j) {
+          if (j === i) return;
+          var s = cosine(plot.vecs[i], v);
+          if (s > bestSim) { bestSim = s; best = j; }
+        });
+        var p = plot.pts[i] || [0, 0, 0];
+        var vecStr = plot.vecs[i].slice(0, 6).map(function (x) { return x.toFixed(2); }).join(", ");
+        document.getElementById("pointDetail").innerHTML =
+          "<strong>" + esc(plot.sentences[i]) + "</strong><br>" +
+          '<span style="font-family:ui-monospace,Menlo,monospace;font-size:.88rem">On the graph: &nbsp;<strong style="color:#dc2626">PC1 = ' + fmt(p[0]) + '</strong> &nbsp;·&nbsp; <strong style="color:#059669">PC2 = ' + fmt(p[1]) + '</strong> &nbsp;·&nbsp; <strong style="color:#2563eb">PC3 = ' + fmt(p[2]) + "</strong></span><br>" +
+          "Closest other sentence: <strong>" + esc(plot.sentences[best]) + "</strong> " +
+          "(cosine similarity " + bestSim.toFixed(2) + " in the full 32-number space — 1.0 means same direction, 0 means unrelated)." +
+          '<div class="vec">Full embedding starts: [' + vecStr + ', …] (32 numbers total) · Plotted as [' + fmtPlain(p[0]) + ", " + fmtPlain(p[1]) + ", " + fmtPlain(p[2]) + "]</div>";
+      }
+
+      /* ---------- 3D canvas rendering ---------- */
+
+      var canvas = document.getElementById("plot");
+      var ctx = canvas.getContext("2d");
+      var spin = document.getElementById("spinToggle");
+      var labels = document.getElementById("labelToggle");
+      var cssVars = getComputedStyle(document.documentElement);
+
+      function fitCanvas() {
+        var r = canvas.getBoundingClientRect();
+        var dpr = window.devicePixelRatio || 1;
+        canvas.width = Math.round(r.width * dpr);
+        canvas.height = Math.round(r.height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      window.addEventListener("resize", fitCanvas);
+
+      function project(p, w, h) {
+        var cy = Math.cos(plot.rotY), sy = Math.sin(plot.rotY);
+        var cx = Math.cos(plot.rotX), sx = Math.sin(plot.rotX);
+        var x = p[0] * cy + p[2] * sy;
+        var z = -p[0] * sy + p[2] * cy;
+        var y = p[1] * cx - z * sx;
+        var z2 = p[1] * sx + z * cx;
+        var scale = Math.min(w, h) * 0.30 * plot.zoom;
+        var persp = 3.4 / (3.4 + z2);
+        return { x: w / 2 + x * scale * persp, y: h / 2 - y * scale * persp, z: z2, r: 6 * persp * Math.sqrt(plot.zoom) };
+      }
+
+      function drawTextAt(txt, pt3d, w, h, opts) {
+        opts = opts || {};
+        var pr = project(pt3d, w, h);
+        ctx.font = opts.font || "10px ui-monospace, Menlo, monospace";
+        ctx.fillStyle = opts.color || inkColor;
+        ctx.textAlign = opts.align || "center";
+        ctx.fillText(txt, pr.x + (opts.dx || 0), pr.y + (opts.dy || 0));
+        return pr;
+      }
+      var inkColor = "#1c2120", mutedColor = "#5b6663";
+
+      function draw() {
+        var w = canvas.getBoundingClientRect().width;
+        var h = canvas.getBoundingClientRect().height;
+        ctx.clearRect(0, 0, w, h);
+        var grid = cssVars.getPropertyValue("--grid").trim();
+        var axis = cssVars.getPropertyValue("--axis").trim();
+        var ink = cssVars.getPropertyValue("--ink").trim();
+        var muted = cssVars.getPropertyValue("--muted").trim();
+        inkColor = ink; mutedColor = muted;
+
+        // floor grid at y = -1.5
+        ctx.strokeStyle = grid; ctx.lineWidth = 1;
+        for (var g = -1.5; g <= 1.51; g += 0.5) {
+          var a = project([g, -1.5, -1.5], w, h), b = project([g, -1.5, 1.5], w, h);
+          var c = project([-1.5, -1.5, g], w, h), d = project([1.5, -1.5, g], w, h);
+          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.stroke();
+        }
+        // floor numbers: PC1 along front edge, PC3 along side edge — numbers live on the graph, not on the dots
+        ctx.font = "9px ui-monospace, Menlo, monospace";
+        [-1.4, -0.7, 0, 0.7, 1.4].forEach(function (v) {
+          var lab = (v === 0 ? "0" : v.toFixed(1));
+          drawTextAt(lab, [v, -1.5, 1.62], w, h, { color: "#dc2626", dy: 4 });
+          drawTextAt(lab, [-1.62, -1.5, v], w, h, { color: "#2563eb", dy: 4 });
+        });
+
+        // axes — coloured so numbers are easy to match
+        var AXES = [
+          { from: [-1.7, 0, 0], to: [1.7, 0, 0], color: "#dc2626", name: "PC1", idx: 0 },
+          { from: [0, -1.7, 0], to: [0, 1.7, 0], color: "#059669", name: "PC2", idx: 1 },
+          { from: [0, 0, -1.7], to: [0, 0, 1.7], color: "#2563eb", name: "PC3", idx: 2 }
+        ];
+        AXES.forEach(function (ax) {
+          var p1 = project(ax.from, w, h), p2 = project(ax.to, w, h);
+          ctx.strokeStyle = ax.color; ctx.globalAlpha = 0.85; ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+          ctx.globalAlpha = 1;
+          // axis name at the positive end
+          ctx.font = "bold 11px sans-serif"; ctx.fillStyle = ax.color; ctx.textAlign = "center";
+          ctx.fillText(ax.name, p2.x, p2.y - 6);
+          ctx.font = "9px sans-serif"; ctx.fillStyle = muted;
+          ctx.fillText(ax.idx === 0 ? "X →" : ax.idx === 1 ? "Y ↑" : "Z", p2.x, p2.y + 10);
+        });
+
+        // tick marks + numbers on every axis — the only numbers on the graph
+        var TICKS = [-1.4, -1.0, -0.5, 0, 0.5, 1.0, 1.4];
+        TICKS.forEach(function (v) {
+          var label = v === 0 ? "0" : (v > 0 ? "+" : "") + v.toFixed(1);
+          // PC1 ticks — label below axis
+          var t1 = project([v, 0, 0], w, h);
+          ctx.strokeStyle = "#dc2626"; ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.moveTo(t1.x, t1.y - 4); ctx.lineTo(t1.x, t1.y + 4); ctx.stroke();
+          ctx.font = "10px ui-monospace, Menlo, monospace"; ctx.fillStyle = "#dc2626"; ctx.textAlign = "center";
+          ctx.fillText(label, t1.x, t1.y + 16);
+          // PC2 ticks — label left of axis
+          var t2 = project([0, v, 0], w, h);
+          ctx.strokeStyle = "#059669";
+          ctx.beginPath(); ctx.moveTo(t2.x - 4, t2.y); ctx.lineTo(t2.x + 4, t2.y); ctx.stroke();
+          ctx.fillStyle = "#059669"; ctx.textAlign = "right";
+          ctx.fillText(label, t2.x - 7, t2.y + 3);
+          // PC3 ticks — label above axis
+          var t3 = project([0, 0, v], w, h);
+          ctx.strokeStyle = "#2563eb";
+          ctx.beginPath(); ctx.moveTo(t3.x, t3.y - 4); ctx.lineTo(t3.x, t3.y + 4); ctx.stroke();
+          ctx.fillStyle = "#2563eb"; ctx.textAlign = "left";
+          ctx.fillText(label, t3.x + 6, t3.y - 5);
+        });
+        // origin
+        var o0 = project([0, 0, 0], w, h);
+        ctx.beginPath(); ctx.arc(o0.x, o0.y, 3.5, 0, Math.PI * 2); ctx.fillStyle = ink; ctx.fill();
+        ctx.font = "bold 10px ui-monospace, Menlo, monospace"; ctx.fillStyle = ink; ctx.textAlign = "left";
+        ctx.fillText("0,0,0", o0.x + 6, o0.y + 12);
+
+        if (!plot.pts.length) {
+          ctx.fillStyle = ink; ctx.font = "14px sans-serif"; ctx.textAlign = "center";
+          ctx.fillText("Press \u201CEmbed and plot\u201D to see the sentences in 3D.", w / 2, h / 2);
+          return;
+        }
+        // draw far points first — plain dots, no numbers on them
+        var order = plot.pts.map(function (p, i) { return { p: project(p, w, h), i: i, raw: p }; })
+          .sort(function (a, b) { return b.p.z - a.p.z; });
+        order.forEach(function (o) {
+          var color = PALETTE[plot.groups[o.i] % PALETTE.length];
+          var isSel = o.i === plot.selected;
+          var radius = Math.max(5, o.p.r) + (isSel ? 2.5 : 0);
+          ctx.beginPath();
+          ctx.arc(o.p.x, o.p.y, radius, 0, Math.PI * 2);
+          ctx.fillStyle = color;
+          ctx.globalAlpha = isSel ? 1 : 0.92;
+          ctx.fill();
+          ctx.globalAlpha = 1;
+          ctx.lineWidth = isSel ? 2.5 : 1.2;
+          ctx.strokeStyle = isSel ? ink : "#ffffff";
+          ctx.stroke();
+          if (labels.checked) {
+            ctx.font = "11px sans-serif";
+            ctx.fillStyle = ink;
+            var label = plot.sentences[o.i];
+            if (label.length > 26) label = label.slice(0, 25) + "\u2026";
+            if (o.p.x > w - 210) {
+              ctx.textAlign = "right";
+              ctx.fillText(label, o.p.x - radius - 5, o.p.y + 3);
+            } else {
+              ctx.textAlign = "left";
+              ctx.fillText(label, o.p.x + radius + 5, o.p.y + 3);
+            }
+          }
+        });
+      }
+
+      function loop() {
+        if (spin.checked && !dragging) plot.rotY += 0.005;
+        draw();
+        requestAnimationFrame(loop);
+      }
+
+      /* ---------- interaction ---------- */
+      var dragging = false, lastX = 0, lastY = 0, moved = 0, pinchDist = 0;
+
+      canvas.addEventListener("pointerdown", function (e) {
+        dragging = true; moved = 0; lastX = e.clientX; lastY = e.clientY;
+        canvas.setPointerCapture(e.pointerId);
+      });
+      canvas.addEventListener("pointermove", function (e) {
+        if (!dragging) return;
+        var dx = e.clientX - lastX, dy = e.clientY - lastY;
+        moved += Math.abs(dx) + Math.abs(dy);
+        plot.rotY += dx * 0.008;
+        plot.rotX += dy * 0.008;
+        plot.rotX = Math.max(-1.45, Math.min(1.45, plot.rotX));
+        lastX = e.clientX; lastY = e.clientY;
+      });
+      canvas.addEventListener("pointerup", function (e) {
+        dragging = false;
+        if (moved < 6) { // treat as a click: pick nearest point
+          var r = canvas.getBoundingClientRect();
+          var w = r.width, h = r.height;
+          var best = -1, bestD = 30;
+          plot.pts.forEach(function (p, i) {
+            var pr = project(p, w, h);
+            var d = Math.hypot(pr.x - (e.clientX - r.left), pr.y - (e.clientY - r.top));
+            if (d < bestD) { bestD = d; best = i; }
+          });
+          selectPoint(best);
+        }
+      });
+      canvas.addEventListener("wheel", function (e) {
+        e.preventDefault();
+        plot.zoom = Math.max(0.45, Math.min(2.6, plot.zoom * (e.deltaY < 0 ? 1.08 : 0.93)));
+      }, { passive: false });
+      canvas.addEventListener("touchstart", function (e) {
+        if (e.touches.length === 2) pinchDist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      }, { passive: true });
+      canvas.addEventListener("touchmove", function (e) {
+        if (e.touches.length === 2) {
+          var d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+          if (pinchDist) plot.zoom = Math.max(0.45, Math.min(2.6, plot.zoom * d / pinchDist));
+          pinchDist = d;
+        }
+      }, { passive: true });
+
+      document.getElementById("resetViewBtn").addEventListener("click", function () {
+        plot.rotX = -0.55; plot.rotY = 0.7; plot.zoom = 1; selectPoint(-1);
+      });
+      document.getElementById("embedBtn").addEventListener("click", embedAndPlot);
+
+      /* ---------- try your own words ---------- */
+      function tryOwn() {
+        var input = document.getElementById("tryOwnText");
+        var msg = document.getElementById("tryOwnMsg");
+        var text = input.value.trim();
+        if (!text) { msg.textContent = "Type a sentence first."; return; }
+        if (!/[a-z0-9]/i.test(text)) { msg.textContent = "That needs at least one word or number in it."; return; }
+        msg.textContent = "";
+        var box = document.getElementById("embedText");
+        box.value = box.value.replace(/\s+$/, "") + "\n" + text;
+        embedAndPlot();
+        // pick out the new dot so its numbers and closest match show right away
+        selectPoint(plot.sentences.length - 1);
+        input.value = "";
+        input.focus();
+      }
+      document.getElementById("tryOwnBtn").addEventListener("click", tryOwn);
+      document.getElementById("tryOwnText").addEventListener("keydown", function (e) {
+        if (e.key === "Enter") { e.preventDefault(); tryOwn(); }
+      });
+
+      /* ---------- go ---------- */
+      buildVocab();
+      tokenize();
+      embedAndPlot();
+      fitCanvas();
+      if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        spin.checked = false;
+      }
+      requestAnimationFrame(loop);
+    </script>
+  </body>
+</html>
